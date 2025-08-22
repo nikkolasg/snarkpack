@@ -1,8 +1,7 @@
-use ark_ec::scalar_mul::fixed_base::FixedBase;
+use ark_ec::scalar_mul::BatchMulPreprocessing;
 // msm::FixedBaseMSM;
-use ark_ec::{pairing::Pairing, AffineRepr, CurveGroup, Group};
+use ark_ec::{pairing::Pairing, AffineRepr, CurveGroup, PrimeGroup};
 // {AffineCurve, PairingEngine, ProjectiveCurve};
-use ark_ff::PrimeField;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, SerializationError};
 use ark_std::{rand::Rng, One, UniformRand};
 use sha2::{Digest, Sha256};
@@ -299,20 +298,12 @@ pub(crate) fn structured_generators_scalar_power<G: CurveGroup>(
         powers_of_scalar.push(pow_s);
         pow_s.mul_assign(s);
     }
-    let scalar_bits = G::ScalarField::MODULUS_BIT_SIZE as usize;
-    let window_size = FixedBase::get_mul_window_size(num);
-    let g_table = FixedBase::get_window_table::<G>(scalar_bits, window_size, g.clone());
-    let powers_of_g = FixedBase::msm::<G>(
-        //let powers_of_g = msm::fixed_base::multi_scalar_mul::<G>(
-        scalar_bits,
-        window_size,
-        &g_table,
-        &powers_of_scalar[..],
-    );
-    powers_of_g.into_iter().map(|v| v.into_affine()).collect()
+
+    let g_table = BatchMulPreprocessing::new(g.clone(), num);
+    g_table.batch_mul(&powers_of_scalar[..])
 }
 
-fn write_vec<G: Group, W: Write>(mut w: W, v: &[G]) -> Result<(), SerializationError> {
+fn write_vec<G: PrimeGroup, W: Write>(mut w: W, v: &[G]) -> Result<(), SerializationError> {
     for p in v {
         p.serialize_compressed(&mut w)?;
     }
